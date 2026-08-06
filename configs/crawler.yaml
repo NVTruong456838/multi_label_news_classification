@@ -1,0 +1,9 @@
+crawler:
+  sources:
+    - vnexpress
+    - vietnamnet
+    - thanhnien
+    - tuoitre
+    - dantri
+  keywords_path: crawler/configs/keywords.py
+  labels_path: crawler/configs/labels.py
