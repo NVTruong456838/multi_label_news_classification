@@ -4,9 +4,8 @@ import sys
 import numpy as np
 import pandas as pd
 
-from sklearn.preprocessing import (
-    MultiLabelBinarizer
-)
+from sklearn.preprocessing import MultiLabelBinarizer
+
 
 PROJECT_ROOT = os.path.dirname(
     os.path.dirname(
@@ -14,88 +13,179 @@ PROJECT_ROOT = os.path.dirname(
     )
 )
 
+
 sys.path.append(
     PROJECT_ROOT
 )
 
-from crawler.labeling.keyword_rules import (
-    keyword_labeling
-)
 
 from crawler.labeling.semantic_labeler import (
-    semantic_labeling
+    label_article_semantic
 )
 
-INPUT_FILE = os.path.join(
+
+
+RAW_FILE = os.path.join(
     PROJECT_ROOT,
     "data",
-    "processed",
-    "news_cleaned.csv"
+    "raw",
+    "news_dataset.csv"
 )
 
-OUTPUT_FILE = os.path.join(
+
+OUTPUT_DIR = os.path.join(
     PROJECT_ROOT,
     "data",
-    "final",
+    "final"
+)
+
+
+OUTPUT_DATASET = os.path.join(
+    OUTPUT_DIR,
     "multilabel_dataset.csv"
 )
 
-LABEL_MATRIX_FILE = os.path.join(
-    PROJECT_ROOT,
-    "data",
-    "final",
-    "label_matrix.npy"
-)
 
-LABEL_CLASSES_FILE = os.path.join(
-    PROJECT_ROOT,
-    "data",
-    "final",
+OUTPUT_LABELS = os.path.join(
+    OUTPUT_DIR,
     "label_classes.csv"
 )
 
 
-def generate_labels(text):
+OUTPUT_MATRIX = os.path.join(
+    OUTPUT_DIR,
+    "label_matrix.npy"
+)
 
-    keyword_labels = set(
-        keyword_labeling(text)
+
+
+MIN_CONTENT_LENGTH = 100
+
+
+
+def load_data():
+
+    if not os.path.exists(
+        RAW_FILE
+    ):
+
+        raise FileNotFoundError(
+            RAW_FILE
+        )
+
+
+    df = pd.read_csv(
+        RAW_FILE,
+        encoding="utf-8-sig"
     )
 
-    semantic_labels = set(
-        semantic_labeling(text)
+
+    return df
+
+
+
+def clean_data(
+    df
+):
+
+    df = df.dropna(
+        subset=[
+            "title",
+            "content"
+        ]
     )
 
-    labels = list(
-        keyword_labels |
-        semantic_labels
-    )
 
-    return labels
-
-
-def load_dataset():
-
-    return pd.read_csv(
-        INPUT_FILE
+    df["content"] = df["content"].astype(
+        str
     )
 
 
-def assign_labels(df):
+    df = df[
+        df["content"].str.len()
+        >=
+        MIN_CONTENT_LENGTH
+    ]
+
+
+    df = df.drop_duplicates(
+        subset=[
+            "url"
+        ]
+    )
+
+
+    df = df.reset_index(
+        drop=True
+    )
+
+
+    return df
+
+
+
+def generate_labels(
+    df
+):
+
+    labels = []
+
 
     print(
         "Generating labels..."
     )
 
-    df["labels"] = df["text"].apply(
-        generate_labels
+
+    for index, row in df.iterrows():
+
+
+        article = {
+
+            "title":
+                row["title"],
+
+            "content":
+                row["content"]
+
+        }
+
+
+        result = label_article_semantic(
+            article
+        )
+
+
+        labels.append(
+            result["labels"]
+        )
+
+
+        if index % 100 == 0:
+
+            print(
+                f"Processed {index}/{len(df)}"
+            )
+
+
+    return labels
+
+
+
+def save_results(
+    df,
+    labels
+):
+
+
+    os.makedirs(
+        OUTPUT_DIR,
+        exist_ok=True
     )
 
-    return df
+
+    df["labels"] = labels
 
 
-def remove_empty_labels(df):
-
-    before = len(df)
 
     df = df[
         df["labels"].apply(
@@ -103,135 +193,131 @@ def remove_empty_labels(df):
         )
     ]
 
-    after = len(df)
 
-    print(
-        f"Removed {before - after} unlabeled samples"
-    )
-
-    return df
-
-
-def build_label_matrix(df):
 
     mlb = MultiLabelBinarizer()
 
+
     label_matrix = mlb.fit_transform(
+
         df["labels"]
-    )
 
-    return (
-        mlb,
-        label_matrix
     )
 
 
-def save_outputs(
-    df,
-    mlb,
-    label_matrix
-):
 
-    os.makedirs(
-        os.path.dirname(
-            OUTPUT_FILE
-        ),
-        exist_ok=True
+    label_classes = pd.DataFrame(
+
+        {
+
+            "label":
+                mlb.classes_
+
+        }
+
     )
+
+
 
     df.to_csv(
-        OUTPUT_FILE,
+
+        OUTPUT_DATASET,
+
         index=False,
+
         encoding="utf-8-sig"
+
     )
+
+
+
+    label_classes.to_csv(
+
+        OUTPUT_LABELS,
+
+        index=False,
+
+        encoding="utf-8-sig"
+
+    )
+
+
 
     np.save(
-        LABEL_MATRIX_FILE,
+
+        OUTPUT_MATRIX,
+
         label_matrix
+
     )
 
-    pd.DataFrame({
 
-        "label":
+
+    print()
+
+    print(
+        "Dataset:",
+        df.shape
+    )
+
+
+    print(
+        "Labels:",
+        list(
             mlb.classes_
-
-    }).to_csv(
-
-        LABEL_CLASSES_FILE,
-
-        index=False,
-
-        encoding="utf-8-sig"
-    )
-
-    print(
-        f"Saved: {OUTPUT_FILE}"
-    )
-
-    print(
-        f"Saved: {LABEL_MATRIX_FILE}"
-    )
-
-    print(
-        f"Saved: {LABEL_CLASSES_FILE}"
-    )
-
-
-def show_statistics(
-    mlb,
-    label_matrix
-):
-
-    print("\nLabel Statistics")
-
-    for idx, label in enumerate(
-        mlb.classes_
-    ):
-
-        count = label_matrix[
-            :,
-            idx
-        ].sum()
-
-        print(
-            f"{label:<15} {count}"
         )
+    )
+
+
+    print(
+        "Matrix:",
+        label_matrix.shape
+    )
+
 
 
 def main():
 
-    print("=" * 60)
-    print("BUILD LABELS")
-    print("=" * 60)
+    print(
+        "Loading dataset..."
+    )
 
-    df = load_dataset()
+
+    df = load_data()
+
 
     print(
-        f"Dataset shape: {df.shape}"
+        "Raw shape:",
+        df.shape
     )
 
-    df = assign_labels(df)
 
-    df = remove_empty_labels(df)
 
-    mlb, label_matrix = (
-        build_label_matrix(df)
+    df = clean_data(
+        df
     )
 
-    save_outputs(
+
+    print(
+        "After cleaning:",
+        df.shape
+    )
+
+
+
+    labels = generate_labels(
+        df
+    )
+
+
+    save_results(
+
         df,
-        mlb,
-        label_matrix
+
+        labels
+
     )
 
-    show_statistics(
-        mlb,
-        label_matrix
-    )
-
-    print(
-        "\nBuild labels completed."
-    )
 
 
 if __name__ == "__main__":

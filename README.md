@@ -294,11 +294,6 @@ inference/
     Dự đoán dữ liệu mới
 
 
-reports/
-
-    Báo cáo luận văn
-
-```
 
 
 ---

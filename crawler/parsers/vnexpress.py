@@ -1,100 +1,86 @@
 import requests
 from bs4 import BeautifulSoup
-from crawler.utils.cleaner import clean_text
-from crawler.utils.helpers import (
-    get_headers
-)
+from datetime import datetime
 
-BASE_URL = "https://vnexpress.net"
 
-def get_article_links(
-    category_url,
-    max_pages=10
-):
+HEADERS = {
+    "User-Agent":
+    "Mozilla/5.0"
+}
 
-    links = []
-    for page in range(
-        1,
-        max_pages + 1
-    ):
-        try:
-            url = (
-                f"{category_url}-p{page}"
-            )
-
-            response = requests.get(
-                url,
-                headers=get_headers(),
-                timeout=15
-            )
-
-            soup = BeautifulSoup(
-                response.text,
-                "html.parser"
-            )
-
-            articles = soup.select(
-                "h3.title-news a"
-            )
-
-            for article in articles:
-                link = article.get(
-                    "href"
-                )
-                if link:
-                    links.append(
-                        link
-                    )
-
-        except Exception as e:
-            print(e)
-
-    return list(
-        set(links)
-    )
 
 def parse_article(url):
+
     try:
+
         response = requests.get(
             url,
-            headers=get_headers(),
+            headers=HEADERS,
             timeout=15
         )
+
+        response.raise_for_status()
+
 
         soup = BeautifulSoup(
             response.text,
             "html.parser"
         )
 
-        title = soup.find(
-            "h1",
-            class_="title-detail"
+
+        title = ""
+
+
+        title_tag = soup.find(
+            "h1"
         )
 
-        title = (
-            title.get_text(
+        if title_tag:
+
+            title = title_tag.get_text(
                 strip=True
             )
-            if title
-            else ""
+
+
+        content = []
+
+
+        article = soup.select(
+            "article p"
         )
 
-        paragraphs = soup.select(
-            "article.fck_detail p"
-        )
+
+        for p in article:
+
+            text = p.get_text(
+                strip=True
+            )
+
+            if text:
+
+                content.append(
+                    text
+                )
+
 
         content = " ".join(
+            content
+        )
 
-            p.get_text(
+
+        category = "unknown"
+
+
+        breadcrumb = soup.select_one(
+            ".breadcrumb"
+        )
+
+        if breadcrumb:
+
+            category = breadcrumb.get_text(
                 strip=True
             )
 
-            for p in paragraphs
-        )
-
-        content = clean_text(
-            content
-        )
 
         return {
 
@@ -104,13 +90,25 @@ def parse_article(url):
             "content":
                 content,
 
+            "category":
+                category,
+
             "url":
                 url,
 
-            "source":
-                "vnexpress"
+            "publish_date":
+                datetime.now().strftime(
+                    "%Y-%m-%d"
+                )
+
         }
 
+
     except Exception as e:
-        print(e)
+
+        print(
+            "VnExpress error:",
+            e
+        )
+
         return None

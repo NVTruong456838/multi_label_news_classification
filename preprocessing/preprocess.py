@@ -1,7 +1,11 @@
 import os
-import sys
+import re
+import html
+import unicodedata
 
 import pandas as pd
+
+
 
 PROJECT_ROOT = os.path.dirname(
     os.path.dirname(
@@ -9,20 +13,14 @@ PROJECT_ROOT = os.path.dirname(
     )
 )
 
-sys.path.append(
-    PROJECT_ROOT
-)
-
-from crawler.utils.text_utils import (
-    clean_text
-)
 
 INPUT_FILE = os.path.join(
     PROJECT_ROOT,
     "data",
-    "raw",
-    "news_dataset.csv"
+    "final",
+    "multilabel_dataset.csv"
 )
+
 
 OUTPUT_FILE = os.path.join(
     PROJECT_ROOT,
@@ -31,158 +29,274 @@ OUTPUT_FILE = os.path.join(
     "news_cleaned.csv"
 )
 
-MIN_CONTENT_LENGTH = 80
+
+
+MIN_LENGTH = 50
+
+
+
+def normalize_unicode(
+    text
+):
+
+    text = unicodedata.normalize(
+        "NFC",
+        text
+    )
+
+    return text
+
+
+
+def remove_html(
+    text
+):
+
+    text = html.unescape(
+        text
+    )
+
+
+    text = re.sub(
+        r"<[^>]+>",
+        " ",
+        text
+    )
+
+
+    return text
+
+
+
+def remove_special_character(
+    text
+):
+
+    text = re.sub(
+
+        r"[^a-zA-ZÀ-ỹ0-9\s]",
+
+        " ",
+
+        text
+
+    )
+
+
+    return text
+
+
+
+def normalize_space(
+    text
+):
+
+    text = re.sub(
+
+        r"\s+",
+
+        " ",
+
+        text
+
+    )
+
+
+    return text.strip()
+
+
+
+def clean_text(
+    text
+):
+
+    if not isinstance(
+        text,
+        str
+    ):
+
+        return ""
+
+
+    text = normalize_unicode(
+        text
+    )
+
+
+    text = remove_html(
+        text
+    )
+
+
+    text = text.lower()
+
+
+    text = remove_special_character(
+        text
+    )
+
+
+    text = normalize_space(
+        text
+    )
+
+
+    return text
+
 
 
 def load_dataset():
 
-    print(
-        f"Loading: {INPUT_FILE}"
-    )
-
-    return pd.read_csv(
+    if not os.path.exists(
         INPUT_FILE
-    )
+    ):
+
+        raise FileNotFoundError(
+            INPUT_FILE
+        )
 
 
-def remove_missing_values(df):
-
-    df = df.dropna(
-        subset=[
-            "title",
-            "content"
-        ]
-    )
-
-    return df
-
-
-def remove_duplicate_articles(df):
-
-    before = len(df)
-
-    df = df.drop_duplicates(
-        subset=[
-            "title",
-            "content"
-        ]
-    )
-
-    after = len(df)
-
-    print(
-        f"Removed {before - after} duplicates"
-    )
-
-    return df
-
-
-def build_text_column(df):
-
-    df["text"] = (
-
-        df["title"].astype(str)
-
-        + " "
-
-        + df["content"].astype(str)
-
-    )
-
-    return df
-
-
-def clean_dataset(df):
-
-    df["text"] = df["text"].apply(
-        clean_text
-    )
-
-    return df
-
-
-def filter_short_articles(df):
-
-    before = len(df)
-
-    df = df[
-
-        df["text"].str.len()
-
-        >= MIN_CONTENT_LENGTH
-
-    ]
-
-    after = len(df)
-
-    print(
-        f"Removed {before - after} short articles"
-    )
-
-    return df
-
-
-def save_dataset(df):
-
-    os.makedirs(
-        os.path.dirname(
-            OUTPUT_FILE
-        ),
-        exist_ok=True
-    )
-
-    df.to_csv(
-        OUTPUT_FILE,
-        index=False,
+    df = pd.read_csv(
+        INPUT_FILE,
         encoding="utf-8-sig"
     )
 
+
+    return df
+
+
+
+def preprocess_dataset(
+    df
+):
+
     print(
-        f"Saved: {OUTPUT_FILE}"
+        "Cleaning text..."
     )
+
+
+    df["title_clean"] = df["title"].apply(
+        clean_text
+    )
+
+
+    df["content_clean"] = df["content"].apply(
+        clean_text
+    )
+
+
+
+    df["text"] = (
+
+        df["title_clean"]
+
+        +
+
+        " "
+
+        +
+
+        df["content_clean"]
+
+    )
+
+
+
+    df = df[
+        df["text"].str.len()
+        >=
+        MIN_LENGTH
+    ]
+
+
+
+    df = df.reset_index(
+        drop=True
+    )
+
+
+    return df
+
+
+
+def save_dataset(
+    df
+):
+
+    os.makedirs(
+
+        os.path.dirname(
+            OUTPUT_FILE
+        ),
+
+        exist_ok=True
+
+    )
+
+
+    df.to_csv(
+
+        OUTPUT_FILE,
+
+        index=False,
+
+        encoding="utf-8-sig"
+
+    )
+
+
+
+    print()
+
+    print(
+        "Saved:",
+        OUTPUT_FILE
+    )
+
+
+    print(
+        "Shape:",
+        df.shape
+    )
+
 
 
 def main():
 
-    print("=" * 60)
-    print("PREPROCESSING DATA")
-    print("=" * 60)
+
+    print(
+        "Loading dataset..."
+    )
+
 
     df = load_dataset()
 
-    print(
-        f"Original shape: {df.shape}"
-    )
 
-    df = remove_missing_values(
-        df
-    )
-
-    df = remove_duplicate_articles(
-        df
-    )
-
-    df = build_text_column(
-        df
-    )
-
-    df = clean_dataset(
-        df
-    )
-
-    df = filter_short_articles(
-        df
-    )
 
     print(
-        f"Final shape: {df.shape}"
+        "Before:",
+        df.shape
     )
 
-    save_dataset(df)
+
+
+    df = preprocess_dataset(
+        df
+    )
+
+
 
     print(
-        "\nPreprocessing completed."
+        "After:",
+        df.shape
     )
+
+
+
+    save_dataset(
+        df
+    )
+
 
 
 if __name__ == "__main__":

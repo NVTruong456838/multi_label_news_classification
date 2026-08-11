@@ -1,60 +1,132 @@
 import requests
+
 from bs4 import BeautifulSoup
-from crawler.utils.cleaner import clean_text
-from crawler.utils.helpers import (
-    get_headers
-)
+
+from datetime import datetime
+
+
+HEADERS = {
+
+    "User-Agent":
+    "Mozilla/5.0"
+
+}
+
 
 def parse_article(url):
+
     try:
+
         response = requests.get(
+
             url,
-            headers=get_headers(),
+
+            headers=HEADERS,
+
             timeout=15
+
         )
+
+
+        response.raise_for_status()
+
 
         soup = BeautifulSoup(
+
             response.text,
+
             "html.parser"
+
         )
 
-        title = soup.find("h1")
 
-        title = (
-            title.get_text(
+        title = ""
+
+
+        title_tag = soup.find(
+            "h1"
+        )
+
+
+        if title_tag:
+
+            title = title_tag.get_text(
                 strip=True
             )
-            if title
-            else ""
-        )
+
+
+        content = []
+
 
         paragraphs = soup.select(
+
             ".singular-content p"
+
         )
+
+
+        for p in paragraphs:
+
+
+            text = p.get_text(
+
+                strip=True
+
+            )
+
+
+            if text:
+
+                content.append(
+                    text
+                )
+
 
         content = " ".join(
-
-            p.get_text(
-                strip=True
-            )
-            for p in paragraphs
-        )
-
-        content = clean_text(
             content
         )
 
+
         return {
+
             "title":
                 title,
+
+
             "content":
                 content,
+
+
+            "category":
+                "unknown",
+
+
             "url":
                 url,
-            "source":
-                "dantri"
+
+
+            "publish_date":
+
+                datetime.now().strftime(
+
+                    "%Y-%m-%d"
+
+                )
+
         }
 
+
+
     except Exception as e:
-        print(e)
+
+
+        print(
+
+            "DanTri error:",
+
+            e
+
+        )
+
+
         return None

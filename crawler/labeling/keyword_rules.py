@@ -1,119 +1,193 @@
-import numpy as np
-
-from sentence_transformers import (
-    SentenceTransformer
-)
-
 from crawler.configs.keywords import (
-    LABEL_KEYWORDS
-)
-
-MODEL_NAME = (
-    "paraphrase-multilingual-MiniLM-L12-v2"
-)
-
-SIMILARITY_THRESHOLD = 0.35
-
-model = SentenceTransformer(
-    MODEL_NAME
+    LABEL_KEYWORDS,
+    SECONDARY_KEYWORDS
 )
 
 
-def cosine_similarity(
-    vec1,
-    vec2
+PRIMARY_WEIGHT = 2
+
+SECONDARY_WEIGHT = 1
+
+
+MIN_SCORE = 2
+
+
+
+def normalize_text(
+    text
 ):
 
-    numerator = np.dot(
-        vec1,
-        vec2
-    )
+    if not text:
 
-    denominator = (
-        np.linalg.norm(vec1)
-        *
-        np.linalg.norm(vec2)
-    )
+        return ""
 
-    if denominator == 0:
-        return 0.0
-
-    return numerator / denominator
+    return text.lower()
 
 
-def build_label_representations():
 
-    label_embeddings = {}
-
-    for label, keywords in LABEL_KEYWORDS.items():
-
-        sentence = " ".join(
-            keywords
-        )
-
-        embedding = model.encode(
-            sentence
-        )
-
-        label_embeddings[label] = embedding
-
-    return label_embeddings
-
-
-LABEL_EMBEDDINGS = (
-    build_label_representations()
-)
-
-
-def semantic_labeling(
+def count_keywords(
     text,
-    threshold=SIMILARITY_THRESHOLD
+    keywords
 ):
 
-    text_embedding = model.encode(
-        str(text)
+    score = 0
+
+
+    for keyword in keywords:
+
+
+        keyword = keyword.lower()
+
+
+        if keyword in text:
+
+            score += 1
+
+
+
+    return score
+
+
+
+def calculate_label_score(
+    text
+):
+
+    text = normalize_text(
+        text
     )
+
+
+    scores = {}
+
+
+
+    for label in LABEL_KEYWORDS:
+
+
+        primary_score = count_keywords(
+
+            text,
+
+            LABEL_KEYWORDS[label]
+
+        )
+
+
+        secondary_score = count_keywords(
+
+            text,
+
+            SECONDARY_KEYWORDS.get(
+                label,
+                []
+            )
+
+        )
+
+
+
+        total_score = (
+
+            primary_score * PRIMARY_WEIGHT
+
+            +
+
+            secondary_score * SECONDARY_WEIGHT
+
+        )
+
+
+
+        scores[label] = total_score
+
+
+
+    return scores
+
+
+
+def assign_labels(
+    text,
+    max_labels=3
+):
+
+
+    scores = calculate_label_score(
+        text
+    )
+
+
+    sorted_labels = sorted(
+
+        scores.items(),
+
+        key=lambda x: x[1],
+
+        reverse=True
+
+    )
+
+
 
     labels = []
 
-    for label, label_embedding in (
-        LABEL_EMBEDDINGS.items()
-    ):
 
-        score = cosine_similarity(
-            text_embedding,
-            label_embedding
-        )
 
-        if score >= threshold:
+    for label, score in sorted_labels:
 
-            labels.append(label)
+
+        if score >= MIN_SCORE:
+
+
+            labels.append(
+                label
+            )
+
+
+        if len(labels) >= max_labels:
+
+            break
+
+
 
     return labels
 
 
-def semantic_labeling_with_scores(
-    text
+
+def label_article(
+    article
 ):
 
-    text_embedding = model.encode(
-        str(text)
+
+    text = (
+
+        article.get(
+            "title",
+            ""
+        )
+
+        +
+
+        " "
+
+        +
+
+        article.get(
+            "content",
+            ""
+        )
+
     )
 
-    scores = {}
 
-    for label, label_embedding in (
-        LABEL_EMBEDDINGS.items()
-    ):
+    labels = assign_labels(
+        text
+    )
 
-        score = cosine_similarity(
-            text_embedding,
-            label_embedding
-        )
 
-        scores[label] = round(
-            float(score),
-            4
-        )
+    article["labels"] = labels
 
-    return scores
+
+
+    return article
