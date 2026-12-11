@@ -52,17 +52,29 @@ venv.bak/
 *~
 .DS_Store
 
-# Models and checkpoints
-checkpoints/*.pt
-checkpoints/*.pth
-embeddings/*.bin
-embeddings/*.vec
-embeddings/embedding_matrix.npy
+# Model checkpoints
+checkpoints/
 
-# Data
+# Python
+__pycache__/
+*.pyc
+
+# Virtual env
+.venv/
+venv/
+
+# Dataset
 data/raw/
 data/processed/
 data/final/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Embeddings
+embeddings/*.bin
+embeddings/*.vec
+embeddings/embedding_matrix.npy
 
 # Logs
 *.log
